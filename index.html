@@ -1,0 +1,1155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0" />
+    <title>Geopoint - Widget</title>
+    <meta name="description" content="Geopoint Widget">
+    <meta name="author" content="Geopoint Dev-Team">
+    <meta property="og:title" content="Geopoint - Widget">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://geopoint.analytics.pe/">
+    <meta property="og:description" content="Geopoint Widget">
+    <meta property="og:image" content="assets/img/logo-favicon.png">
+    <link rel="icon" href="assets/img/logo-favicon.png">
+    <link rel="apple-touch-icon" href="assets/img/logo-favicon.png">
+    <script>
+    var isIE11 = !!window.MSInputMethodContext && !!document.documentMode;
+
+    (function() {
+        if (!window.Promise) {
+            var promiseScript = document.createElement('script');
+            promiseScript.src = 'assets/js/es6-promise.auto.min.js';
+            document.head.appendChild(promiseScript);
+        }
+    
+        if (!window.fetch) {
+            var fetchScript = document.createElement('script');
+            fetchScript.src = 'assets/js/fetch.umd.js';
+            document.head.appendChild(fetchScript);
+        }
+    })();
+
+    (function (window) {
+    var URLSearchParams = function (searchString) {
+        Object.defineProperty(this, '_entries', { writable: true, value: {} });
+        var typeofSearchString = typeof searchString;
+
+        if (typeofSearchString === 'undefined') {
+            // do nothing
+        } else if (typeofSearchString === 'string') {
+            if (searchString !== '') {
+                searchString = searchString.replace(/^\?/, '');
+                var attributes = searchString.split('&');
+                var attribute;
+                for (var i = 0; i < attributes.length; i++) {
+                    attribute = attributes[i].split('=');
+                    this.append(
+                        decodeURIComponent(attribute[0]),
+                        (attribute.length > 1) ? decodeURIComponent(attribute[1]) : ''
+                    );
+                }
+            }
+        } else if (searchString instanceof URLSearchParams) {
+            this._entries = JSON.parse(JSON.stringify(searchString._entries));
+        } else {
+            throw new TypeError('Unsupported input\'s type for URLSearchParams');
+        }
+    };
+
+    var proto = URLSearchParams.prototype;
+
+    proto.append = function (name, value) {
+        if (name in this._entries) {
+            this._entries[name].push(String(value));
+        } else {
+            this._entries[name] = [String(value)];
+        }
+    };
+
+    proto.delete = function (name) {
+        delete this._entries[name];
+    };
+
+    proto.get = function (name) {
+        return (name in this._entries) ? this._entries[name][0] : null;
+    };
+
+    proto.getAll = function (name) {
+        return (name in this._entries) ? this._entries[name].slice(0) : [];
+    };
+
+    proto.has = function (name) {
+        return (name in this._entries);
+    };
+
+    proto.set = function (name, value) {
+        this._entries[name] = [String(value)];
+    };
+
+    proto.toString = function () {
+        var searchArray = [];
+        for (var name in this._entries) {
+            if (this._entries.hasOwnProperty(name)) {
+                for (var i = 0; i < this._entries[name].length; i++) {
+                    searchArray.push(encodeURIComponent(name) + '=' + encodeURIComponent(this._entries[name][i]));
+                }
+            }
+        }
+
+        return searchArray.join('&');
+    };
+
+    if (!('URLSearchParams' in window)) {
+        window.URLSearchParams = URLSearchParams;
+    }
+    })(window);
+
+    </script>
+    
+<!-- Inicia importación de Librerías JS y CSS Top -->
+    <!--// Librería JQuery JS //-->
+    <script   src="https://code.jquery.com/jquery-3.6.0.min.js"   integrity="sha256-/xUj+3OJU5yExlq6GSYGSHk7tPXikynS7ogEvDej/m4="   crossorigin="anonymous"></script>
+    <!--// Librería Bootstrap JS //-->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.1.3/dist/js/bootstrap.min.js" integrity="sha384-ChfqqxuZUCnJSK3+MXmPNIyE6ZbWh2IMqE241rYiqJxyMiZ6OW/JmZQ5stwEULTy" crossorigin="anonymous"></script>
+    <!--// Librería Leaflet CSS //-->
+    <link rel="stylesheet" href="assets/css/leaflet.css"/>
+    <!--// Librería Bootstrap CSS //-->
+    <link rel="stylesheet" href="assets/css/bootstrap.min.css" />
+    <!--// Librería Font-Awesome CSS //-->
+    <link rel="stylesheet" href="assets/css/fa.all.min.css" />
+    <!--// Geopoint Widget CSS Layout //-->
+    <link rel="stylesheet" href="assets/css/geopoint-layout.css" />
+    <!--// Geopoint Widget CSS del Diseño del Popup de Resultados //-->
+    <link rel="stylesheet" href="assets/css/geopoint-popup.css">
+    <!--// Geopoint Widget CSS de Caja de Texto Autocomplete y Resultados //-->
+    <link rel="stylesheet" href="assets/css/geopoint-suggest.css">
+
+    <script src="assets/js/geopoint-searchbox.js"></script>
+    <link href="assets/css/geopoint-searchbox.css" rel="stylesheet">
+<!-- Termina importación de Librerías JS y CSS Top -->
+    <script>
+        let globlalSearchType = '';
+        let fixedPinCenter;
+        let searchInProgress = 0;
+        let selectedAddress = 0;
+        let selectedAddressText = '';
+        let searchTypeOriginator = '';
+        let selectedStreetIndex = -1;
+
+        let isResizing = false;
+
+        function validateLocality() {
+            var value = document.getElementById('quicksearch-address-box').value;
+            if (document.getElementById('locality-address-box').value == '')
+                alert("Por favor especifique un Distrito para continuar.");
+            else if (document.getElementById('quicksearch-address-box').value == '')
+                alert("Por favor especifique una dirección para continuar.");
+            else if (!/\d/.test(value)) {
+                alert('Dirección incompleta. Lo siguiente son ejemplos de direcciones completas: \n"AV MEXICO 1200 URB BALCONCILLO"\n"CL ESTEBAN BACA MZ B LT 5"');
+            }
+            else {
+                geopoint.direct(document.getElementById('locality-address-box-code').value,document.getElementById('quicksearch-address-box').value);
+                startSearchAnimation();
+            }
+                
+        }
+
+        function cleanFields() {
+            document.getElementById('locality-address-box').value="";
+            document.getElementById('quicksearch-address-box').value="";
+            document.getElementById('TipoVia').value="";
+            document.getElementById('NomVia').value="";
+            document.getElementById('NumVia').value="";
+            document.getElementById('TipoUrb').value="";
+            document.getElementById('NomUrb').value="";
+            document.getElementById('Manzana').value="";
+            document.getElementById('Lote').value="";
+            document.getElementById('TipoVivienda').value="";
+            document.getElementById('TipoVivNom').value="";
+            document.getElementById('TipoInterior').value="";
+            document.getElementById('TipoIntNum').value="";
+            document.getElementById('Referencia').value="";
+            document.getElementById('FullAddress').value="";
+            document.getElementById('btnConfirmar').classList.add("btn_disabled");
+            document.getElementById('btnContinuar').classList.add("btn_disabled");
+        }
+        
+        function saveAddress() {
+            if ((document.getElementById('NomVia').value !='' && document.getElementById('NumVia').value!='')||
+                (document.getElementById('Manzana').value!=''&& document.getElementById('Lote').value!='')||
+                (document.getElementById('TipoUrb').value!=''&& document.getElementById('Lote').value!='')||
+                (document.getElementById('TipoVivienda').value=='BLK' && document.getElementById('Lote').value!=''))
+            {
+                var tzoffset = (new Date()).getTimezoneOffset() * 60000; //offset in milliseconds
+                var fechaHora = (new Date(Date.now() - tzoffset)).toISOString().slice(0, -1);
+                fechaHora.split('T')[0];
+                var regexMZ = /MZ\s/gi;
+                var regexLT = /LT\s/gi;
+                var tipoint = document.getElementById('TipoInterior');
+                const jsonData = {
+                    "idTransaccion": param_transaction, 
+                    "tipoBusqueda": globlalSearchType,
+                    "departamento": selectedPlaceDetails[0].component.admin_level_1,
+                    "provincia": selectedPlaceDetails[0].component.admin_level_2,
+                    "distrito": selectedPlaceDetails[0].component.locality,
+                    "ubigeo": selectedPlaceDetails[0].component.locality_code,
+                    "tipoVia": document.getElementById('TipoVia').value.toUpperCase(),
+                    "nombreVia": document.getElementById('NomVia').value.toUpperCase(),
+                    "numeroVia": document.getElementById('NumVia').value.toUpperCase(),
+                    "longitud": selectedPlaceDetails[0].latlngClaro.lng,
+                    "latitud": selectedPlaceDetails[0].latlngClaro.lat,
+                    "manzana": document.getElementById('Manzana').value.replace(regexMZ, "").toUpperCase(),
+                    "lote": document.getElementById('Lote').value.replace(regexLT, "").toUpperCase(),
+                    "urbanizacion": document.getElementById('TipoUrb').value + ' ' + document.getElementById('NomUrb').value.toUpperCase(),
+                    "tipoVivienda": document.getElementById('TipoVivienda').value,
+                    "nomVivienda": document.getElementById('TipoVivNom').value,
+                    "tipoInterior": tipoint.options[tipoint.selectedIndex].text,
+                    "numInterior": document.getElementById('TipoIntNum').value,
+                    "referencia": document.getElementById('Referencia').value,
+                    "fechaHora": fechaHora
+                };                
+                savingAddressMessage();
+                var fullAddress = selectedPlaceDetails[0].component.street+' '+document.getElementById('NumVia').value+' '+document.getElementById('Manzana').value+' '+document.getElementById('Lote').value+' '+document.getElementById('TipoVivienda').value+' '+document.getElementById('TipoVivNom').value+' '+document.getElementById('TipoInterior').value+' '+document.getElementById('TipoIntNum').value+', '+selectedPlaceDetails[0].component.locality + ', ' + selectedPlaceDetails[0].component.admin_level_2 + ', ' + selectedPlaceDetails[0].component.admin_level_1;
+                var fullAddressClean1 = fullAddress.replace(/  +/g, ' ');
+                var fullAddressClean2 = fullAddressClean1.replace(/ ,/g, ',');
+                document.getElementById('FullAddress').value=fullAddressClean2;
+                document.getElementById('idgeoResult').textContent=JSON.stringify(jsonData);
+
+                 //cambio de coordenada claro
+                jsonData["latitud"] = selectedPlaceDetails[0].latlng.lat;
+                jsonData["longitud"] = selectedPlaceDetails[0].latlng.lng;
+                jsonData["latitudClaro"] = selectedPlaceDetails[0].latlngClaro.lat;
+                jsonData["longitudClaro"] = selectedPlaceDetails[0].latlngClaro.lng;
+                jsonData["latitudAnalytics"] = selectedPlaceDetails[0].latlngAny.lat;
+                jsonData["longitudAnalytics"] = selectedPlaceDetails[0].latlngAny.lng;
+                if (param_auth == undefined) {
+                    headerExt = {
+                        'Content-Type': 'application/json'
+                        }
+                } else headerExt = {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'bearer ' + param_auth
+                    }
+                fetch(geopoint_save_api_uri, {
+                    method: 'POST',
+                    headers: headerExt,
+                    body: JSON.stringify(jsonData)
+                })
+                .then(function(response) {return response.json()})
+                .then(function (data) {
+                    closeModal();
+                    saveAddressMessage(data.success);
+                })
+                .catch(function(error) {
+                    console.error('Error al obtener el token:', error);
+                    showInvalidTransactionMsg();
+                });
+            } else return; //alert("Por favor completa los datos de la dirección.");
+        }
+
+        function validateTransaction() {
+            const jsonData = {
+                "IdTransaccion": param_transaction
+            };
+            if (param_auth == undefined) {
+                headerExt = {
+                    'Content-Type': 'application/json'
+                    }
+            } else headerExt = {
+                'Content-Type': 'application/json',
+                'Authorization': 'bearer ' + param_auth
+                }                
+            fetch(geopoint_transaction_uri, {
+                method: 'POST',
+                headers: headerExt,
+                body: JSON.stringify(jsonData)
+            })
+            .then(function(response) {return response.json()})
+            .then(function (data) {
+                if (data && data.success === true) {
+                    return;
+                } else {
+                    showInvalidTransactionMsg();
+                    return;
+                }
+            })
+            .catch(function(error) {
+                console.error('Error al obtener el token:', error);
+                showInvalidTransactionMsg();
+            });
+        }
+
+        function showInvalidTransactionMsg() {
+                openModal();
+                $("#initial-case").removeClass("show");
+                $("#not-found-case").removeClass("show");
+                $("#reverse-found-case").removeClass("show");
+                $("#getting-location").removeClass("show");
+                $("#location-error").removeClass("show");
+                $("#transaction").addClass("show");
+                $("#transaction-invalid").addClass("show");
+                console.error('Transacción Inválida.');
+        }
+
+        function stopSearchAnimation() {
+            searchInProgress = 0;
+            document.getElementById('btnBuscarIcon').classList.remove("fa-spinner");
+            document.getElementById('btnBuscarIcon').classList.remove("fa-spin");
+            document.getElementById('btnBuscarIcon').classList.add("fa-search");
+        }
+
+        function startSearchAnimation() {
+            searchInProgress = 1;
+            document.getElementById('btnBuscarIcon').classList.remove("fa-search");
+            document.getElementById('btnBuscarIcon').classList.add("fa-spinner");
+            document.getElementById('btnBuscarIcon').classList.add("fa-spin");
+        }
+
+        function copyAddress() {
+            $("AddressString").select();
+            document.execCommand('copy');
+        }
+
+        function nextStep() {
+            if (additionalInfo==0) {
+                if(document.getElementById('locality-address-box').value.length<1 && globlalSearchType!='EXCEPCIONADA') {return;} //alert("Por favor especifique un Distrito para continuar.");
+                else if (document.getElementById('quicksearch-address-box').value.length<1 && globlalSearchType!='EXCEPCIONADA') {return;} //alert("Por favor especifique una dirección para continuar.");
+                else {
+                    if (searchInProgress==1) return;
+                    else if (selectedAddress==0 && globlalSearchType=='EXCEPCIONADA') return; 
+                    else if (selectedAddress==0) return; 
+                    else if (selectedAddress==1 || globlalSearchType=='EXCEPCIONADA') {
+                        document.getElementById("fixed-pin").style.zIndex = "5"
+                        $("#moving").toggleClass("display");
+                        $("#moving").toggleClass("left");
+                        if (!isIE11) $("#search-container").toggleClass("top");
+                        if (isIE11) $("#searchbox").toggleClass("height-ie11"); else  $("#searchbox").toggleClass("height");
+                        $("#direct-suggestions-container").hide();
+                        $("#suggestions-container").hide();
+                        additionalInfo = 1;
+                    }
+                }
+            }
+        }
+
+        function backStep() {
+                if (globlalSearchType==='EXCEPCIONADA') globlalSearchType='';
+                additionalInfo = 0;
+                $("#moving").removeClass("left");
+                if (!isIE11) $("#search-container").removeClass("top");
+                if (isIE11) $("#searchbox").removeClass("height-ie11"); else $("#searchbox").removeClass("height");
+                $("#moving").removeClass("display");
+                $("#movemap").removeClass("shifted");
+        }
+
+        function moveMapModeStart() {
+            $("#search-container").toggleClass("adjustmap");
+            $("#movemapnote1").toggleClass("hide");
+            $("#movemapnote2").toggleClass("show");
+            if (additionalInfo==1 && !isIE11) $("#search-container").removeClass("top");
+            $("#searchbox").toggleClass("hide");
+            adjustPinMode = 1;
+            if (geopoint.map.hasLayer(geopoint.marker)) {
+                geopoint.map.removeLayer(geopoint.marker);
+            }
+            geopoint.reverse("fixed", param_auth);
+
+        }
+
+        function moveMapModeEnd(confirmed) {
+            $("#search-container").removeClass("adjustmap");
+            $("#movemapnote2").removeClass("show");
+            $("#movemapnote1").removeClass("hide");
+            if (additionalInfo==1 && !isIE11) $("#search-container").addClass("top");
+            $("#searchbox").removeClass("hide");
+            $("#reverse-found-case").removeClass("show");
+            adjustPinMode = 0;
+            geopoint.map.off('dragend', fixedPinMoveend);
+			geopoint.map.off('zoomend', fixedPinZoomend);
+            document.getElementById("fixed-pin").style.zIndex = "5";
+           /* if (geopoint.map.hasLayer(geopoint.marker)) {
+                geopoint.map.removeLayer(geopoint.marker);
+                geopoint.marker = null;
+            }
+            checkWindowWidth();*/
+        }
+
+        function closeModal() {
+            $("#message-modal-container").removeClass("show");
+        }
+
+        function openModal() {
+            contextMenu.style.display = 'none';
+            $("#message-modal-container").addClass("show");
+        }
+
+        function saveAddressMessage(success) {
+            if (success === true) {
+                        openModal();
+                        $("#initial-case").removeClass("show");
+                        $("#not-found-case").removeClass("show");
+                        $("#reverse-found-case").removeClass("show");
+                        $("#getting-location").removeClass("show");
+                        $("#location-error").removeClass("show");
+                        $("#saved-address").addClass("show");
+                        $("#saving").removeClass("show");
+                        $("#saved-success").addClass("show");
+                    } else {
+                        openModal();
+                        $("#initial-case").removeClass("show");
+                        $("#not-found-case").removeClass("show");
+                        $("#reverse-found-case").removeClass("show");
+                        $("#getting-location").removeClass("show");
+                        $("#location-error").removeClass("show");
+                        $("#saved-address").addClass("show");
+                        $("#saving").removeClass("show");
+                        $("#saved-error").addClass("show");
+                        console.error('Se produjo un error guardando la dirección.');
+                    }
+        }
+
+        function savingAddressMessage() {
+                        openModal();
+                        $("#initial-case").removeClass("show");
+                        $("#not-found-case").removeClass("show");
+                        $("#reverse-found-case").removeClass("show");
+                        $("#getting-location").removeClass("show");
+                        $("#location-error").removeClass("show");
+                        $("#saved-address").addClass("show");
+                        $("#saved-success").removeClass("show");
+                        $("#saving").addClass("show");
+        }
+
+        function validateInput(inputField, context) {
+            var value = inputField.value;
+            if (globlalSearchType=='EXCEPCIONADA') {
+                if (value.length>0) {
+                  if ((document.getElementById('NomVia').value.length > 0)||(document.getElementById('Manzana').value.length > 0 && document.getElementById('Lote').value.length > 0)){
+                    $("#btnConfirmar").removeClass("btn_disabled");
+                  }
+                } else {
+                    $("#btnConfirmar").addClass("btn_disabled");
+                }
+            }  
+            if (context === 'alphanum') {
+                value = value.replace(/[^a-zA-Z0-9-ÑñÁÉÍÓÚáéíóú\s]/g, '');
+                value = value.replace(/-{2,}/g, '-');
+            } else if (context === 'onlynum') {
+                value = value.replace(/[^0-9]/g, '');
+            } else if (context === 'alphanumext') {
+                value = value.replace(/[^a-zA-Z0-9\s#-,°'´¨\/]+/g, '');
+            }
+            inputField.value = value;
+        }
+
+        function checkForNextStep(inputField) {
+            var value = inputField.value;
+            if (value.length<=0) {
+                $("#btnContinuar").addClass("btn_disabled");
+                selectedAddress = 0;
+            }
+            if (value.length<2 && selectedAddress == 1) {
+                $("#btnContinuar").addClass("btn_disabled");
+                selectedAddress = 0;
+            }
+            if (value != selectedAddressText) {
+                $("#btnContinuar").addClass("btn_disabled");
+                selectedAddress = 0;
+            }
+        }
+
+        function finishSearchFlow() {
+            var geoResult = document.getElementById("idgeoResult").textContent;
+            if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.geoResultHandler) {
+                window.webkit.messageHandlers.geoResultHandler.postMessage(geoResult);
+            }
+            if (inIframe()) {
+                //var geoResult = document.getElementById("idgeoResult").textContent;
+                window.top.postMessage({ action: "sendGeoResult", content: geoResult }, "*");
+                location.reload();
+            } else location.reload();
+        }
+
+        function inIframe () {
+            try {
+                return window.self !== window.top;
+            } catch (e) {
+                return true;
+            }
+        }
+
+        
+
+    </script>
+  </head>
+
+  <body onload="document.getElementById('locality-address-box').value=''">
+    <div id="map-popup" class="popup hide"></div>
+    <div id="fixed-pin"></div>
+    <div id="idgeoResult" style="display: none;"></div>
+    <div class="context-menu" id="context-menu">
+        <button id="print-coords">Obtener dirección</button>
+    </div>
+    <div class="layout fixed-header">
+        <div class="layout">
+            <main class="content">
+                <!-- Canvas de Mapa inicia aquí -->
+                       <div id="map-container"> <div id="map"></div> </div>
+                <!-- Canvas de Mapa termina aquí -->
+
+                <div id="search-container">
+                    <!-- Contenedor de formulario de búsqueda de direcciones inicia aquí -->
+                    <div id="searchbox">
+                        <div id="searchform">
+                            <p class="main-title-label" style="text-align: center;">Zona de Cobertura</p>
+                            <p class="description-label" style="text-align: center;">Ingresa tu dirección o ubica el punto más cercano en el mapa</p>
+                            <p class="link-label"><i class="fas fa-map-marker-alt"></i> <a href="#" style="cursor:pointer;" id="show-current-location">Usar mi ubicación actual</a></p>
+                            <!-- Inicia Sección Búsqueda Ubigeo - Fijo -->
+                            <!--<p class="address-input-label">Introduzca un Distrito</p>-->
+                            <p class="address-input-label"></p>
+                            <div id="locality-search-container" class="locality-search-container">
+                                <div class="search-wrapper">
+                                    <form onsubmit="return false">
+                                        <input class="address-input-254 searchable search-box" type="text" placeholder="Distrito, Provincia Departamento" id="locality-address-box" autocomplete="off" oninput="checkForNextStep(this)" onfocusout="outOfFocusLocality()" onfocus="gotFocusLocality();outOfFocusDirect();">
+                                        <button id="locality-search-reset" class="close-icon" type="reset" style="width: 21px; background-color: rgb(255, 255, 255); left: -1px;"></button>
+                                    </form>
+                                </div>
+                                <div class="suggestions-container" id="suggestions-container"></div>
+                                <i class="fas fa-search suggest-icon lupa"></i>
+                                <i class="fas fa-spinner fa-spin suggest-icon processing"></i>
+                                <div class="resultados"></div>
+                                <input type="hidden" id="locality-address-box-code">
+                            </div>
+                            <!--<input name="dname" class="address-input-254" type="text" value="" placeholder="Distrito, Provincia Departamento">-->
+                            <!-- Termina Sección Búsqueda Ubigeo - Fijo -->
+                
+                            <!-- Inicia Sección Búsqueda Rápida - Fijo -->
+                            <!--<p class="address-input-label">Búsqueda Rápida</p>-->
+                            <p class="address-input-label"></p>
+                            <div class="search-wrapper">
+                                <form onsubmit="return false">
+                                    <input id="quicksearch-address-box" class="address-input-254 search-box" type="text" value="" placeholder="¿Cuál es la dirección?" autocomplete="off" onkeyup="validateInput(this,'alphanum')" oninput="checkForNextStep(this)" onfocusout="outOfFocusDirect()" onfocus="gotFocusDirect();this.value = this.value;">
+                                    <button id="quicksearch-address-reset" class="close-icon" type="reset" style="width: 21px; background-color: white; left: -1px;"></button>
+                                </form>
+                            </div>
+                            <!-- Termina Sección Búsqueda Rápida - Fijo -->
+                
+                            <!-- Inicia Sección Búsqueda Avanzada - Colapsable -->
+                            <div id="moving">
+                                <fieldset class="mainsection">
+                                <legend class="mainsection-label">
+                                    <p class="link-label"><a href="#" style="cursor:pointer;" id="back-step" onclick="backStep();"><i class="fas fa-arrow-left"></i> Regresar</a></p>
+                               
+                                </legend>
+                                <div class="section-content" style="display:block;" >
+                                <input id="FullAddress" class="address-input-254" type="text" value="" placeholder="Dirección completa" readonly>
+                                <p class="sub-title-label" style="width: 100%;">Agrega más detalles a tu dirección &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <a href="javascript:enableEdition();" style="cursor:pointer;" id="show-current-location" alt="Editar dirección"> <i class="fas fa-edit" style="color: #0FBDDF;"></i></a></p>
+                                <div style="display: inline;">
+                                    <select id="TipoVia" class="address-select-85">
+                                                      
+                                    </select>
+                                    <input id="NomVia" class="address-input-165" type="text" value="" onkeyup="validateInput(this,'alphanum')" placeholder="Nombre de Vía">
+                                    
+                                    <!--<input type="hidden" id="NomVia">-->
+                                </div>
+                
+                                <div style="display: inline;">
+                                    <input id="NumVia" class="address-input-80" type="text" value="" onkeyup="validateInput(this,'onlynum')" placeholder="Número">
+                                    <input id="Manzana" class="address-input-80" type="text" maxlength="10" value="" onkeyup="validateInput(this,'alphanum')" placeholder="Manzana">
+                                    <input id="Lote" class="address-input-85" type="text" maxlength="10" value="" onkeyup="validateInput(this,'alphanum')" placeholder="Lote">
+                                </div>
+                                <div style="display: inline;">
+                                    <select id="TipoUrb" class="address-select-85">
+                                                 
+                                    </select>
+                                    <input id="NomUrb" class="address-input-165" type="text" value="" placeholder="Urbanización o Centro Poblado">
+                                </div>
+
+                                <div style="display: inline;">
+                                    <select id="TipoVivienda" class="address-select-165">
+                                        <option value="">Tipo Vivienda</option>
+                                        <option value="ED" title="EDIFICIO">ED</option>
+                                        <option value="CC" title="CENTRO COMERCIAL">CC</option>
+                                        <option value="MCDO" title="MERCADO">MCDO</option>
+                                        <option value="UCV" title="UCV">UCV</option>
+                                        <option value="UVC" title="UVC">UVC</option>
+                                        <option value="BLK" title="BLOCK">BLK</option>
+                                        <option value="TORRE" title="TORRE">TORRE</option>
+                                        <option value="FERIA" title="FERIA">FERIA</option>
+                                        <option value="GAL" title="GALERIA">GAL</option>                  
+                                    </select>
+                                    <input id="TipoVivNom" class="address-input-85" maxlength="100" type="text" value="" placeholder="Nombre">
+                                </div>
+                
+                                <div style="display: inline;">
+                                    <select id="TipoInterior" class="address-select-165">
+                                    <option value="">Tipo Interior</option>
+                                    <option value="DEPARTAMENTO">DEPARTAMENTO</option>
+                                    <option value="OFICINA">OFICINA</option>
+                                    <option value="PUESTO">PUESTO</option>
+                                    <option value="TIENDA">TIENDA</option>
+                                    <option value="STAND">STAND</option>
+                                    <option value="CHALET">CHALET</option>
+                                    <option value="CASA">CASA</option>
+                                    <option value="INTERIOR">INTERIOR</option>
+                                    <option value="PISO">PISO</option>
+                                    </select>
+                                    <input id="TipoIntNum" class="address-input-85" maxlength="10" type="text" value="" placeholder="Número">
+                                </div>
+                                <textarea id="Referencia" placeholder="Referencia" style="font-size: 12px; font-family: 'Roboto'"></textarea>
+                                </div>
+                                <button id="btnConfirmar" class="btn_guardar btn_disabled" onclick="saveAddress();">Confirmar Dirección</button>
+                            </div>
+                            <!-- Termina Sección Búsqueda Avanzada - Colapsable -->
+                
+                            <div style="margin: auto;width: 50%; display: inline;">
+                                &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<button id="btnBuscar" class="btn_buscar" onclick="validateLocality();"><i id="btnBuscarIcon" class="fas fa-search"></i> Buscar</button>
+                                <button id="btnLimpiar" class="btn_limpiar" onclick="cleanFields();"><i class="fas fa-eraser"></i> Limpiar</button>
+                            </div>
+                            <button id="btnContinuar" class="btn_guardar btn_disabled" onclick="nextStep();">Continuar</button>
+                
+                
+                            <!-- Inicia Sección Dirección Encontrada - Colapsable -->
+                            <div style="border: 1px solid #D3D3D3; margin-top: 10px; border-radius: 3px; background-color: #F7F7F7; width: 254px; display: none;">
+                                <fieldset class="mainsection">
+                                <legend class="mainsection-label-ext  searchform-label">
+                                    <span class="address-input-label-ext">Dirección Normalizada</span>
+                                    <button class="toggle-button" aria-expanded="false">
+                                        <span class="arrow-up"><img src="assets/img/gpe-widget-btn-collapse.png" style="vertical-align: super;"></span>
+                                        <span class="arrow-down"><img src="assets/img/gpe-widget-btn-expand.png" style="vertical-align: super;"></span>
+                                    </button>
+                                </legend>
+                                <div class="section-content" style="display:none; background-color: white; border-top: 1px solid #f7f7f7; width: 252px;" >
+                                    <textarea id="AddressString" placeholder="Cadena de Dirección" style="font-size: 12px; font-family: 'Roboto'"></textarea>
+                                    <button id="btnLimpiar" class="btn_limpiar" onclick="copyAddress();"><i class="fas fa-copy"></i> Copiar</button>
+                                </div>
+                                </fieldset>
+                                <fieldset class="mainsection">
+                                <legend class="mainsection-label-ext">
+                                    <span class="address-input-label-ext">Dirección Coordenadas</span>
+                                    <button class="toggle-button" aria-expanded="false">
+                                        <span class="arrow-up"><img src="assets/img/gpe-widget-btn-collapse.png" style="vertical-align: super;"></span>
+                                        <span class="arrow-down"><img src="assets/img/gpe-widget-btn-expand.png" style="vertical-align: super;"></span>
+                                    </button>
+                                </legend>
+                                <div class="section-content" style="display:none; background-color: white; border-top: 1px solid #f7f7f7;" >
+                                    <div style="display: inline;">
+                                        <input id="LatBox" class="address-input-85" type="text" value="" placeholder="Latitud">
+                                        <input id="LonBox" class="address-input-85" type="text" value="" placeholder="Longitud">
+                                    </div>
+                                </div>
+                                </fieldset>
+                            </div>
+                            <!-- Termina Sección Dirección Encontrada - Colapsable -->
+                        </div>
+                    </div>
+                    <!-- Contenedor de formulario de búsqueda de direcciones termina aquí -->
+
+                    <div id="movemap">
+                        <div id="movemapnote1"><p class="movemap-label"><a href="#" style="cursor:pointer;" id="adjust-map" onclick="moveMapModeStart();"><i class="fas fa-arrows-alt" style="color: #0FBDDF;"></i> Mueve y fija tu ubicación en el mapa</a></p></div>
+                        <div id="movemapnote2"><p class="movemap-label"><a href="#" style="cursor:pointer;" id="adjust-map"><i class="fas fa-arrows-alt" style="color: #0FBDDF;"></i> Ajusta el marcador y confirma</a></p></div>
+                    </div>
+                </div>
+                <div id="message-modal-container">
+                    <div id="message-modal">
+                        <div id="initial-case">
+                            <a href="javascript:closeModal();" style="cursor:pointer;"><span id='close'><svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path fill-rule="evenodd" clip-rule="evenodd" d="M5.2097 5.3871L5.29289 5.29289C5.65338 4.93241 6.22061 4.90468 6.6129 5.2097L6.70711 5.29289L12 10.585L17.2929 5.29289C17.6834 4.90237 18.3166 4.90237 18.7071 5.29289C19.0976 5.68342 19.0976 6.31658 18.7071 6.70711L13.415 12L18.7071 17.2929C19.0676 17.6534 19.0953 18.2206 18.7903 18.6129L18.7071 18.7071C18.3466 19.0676 17.7794 19.0953 17.3871 18.7903L17.2929 18.7071L12 13.415L6.70711 18.7071C6.31658 19.0976 5.68342 19.0976 5.29289 18.7071C4.90237 18.3166 4.90237 17.6834 5.29289 17.2929L10.585 12L5.29289 6.70711C4.93241 6.34662 4.90468 5.77939 5.2097 5.3871L5.29289 5.29289L5.2097 5.3871Z" fill="#202E44"/>
+                                </svg></span></a>
+                            <p class="modal-initial-title-label" style="text-align: center;">¿Cómo deseas encontrar tu dirección?</p>
+                            <p style="text-align: center; width: 100%; margin-top: 12px">&nbsp;</p>
+                            <div id="nfc-button-section">
+                                <p style="text-align: center; width: 100%; margin-top: -10px;"><button id="show-current-location" class="btn_geotype" onclick="getCurrentLocation();"><i class="fas fa-map-marker-alt"></i> Usar mi ubicación actual</button></p>
+                                <p style="text-align: center; width: 100%; margin-top: 24px;"><button id="btnManual" class="btn_geotype" style="background-color: white; color: #EE2A2C;" onclick="closeModal();">Ingresar mi dirección manualmente</button></p>
+                            </div>
+                        </div>
+                        <div id="not-found-case">
+                            <a href="javascript:closeModal();" style="cursor:pointer;"><span id='close'><svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path fill-rule="evenodd" clip-rule="evenodd" d="M5.2097 5.3871L5.29289 5.29289C5.65338 4.93241 6.22061 4.90468 6.6129 5.2097L6.70711 5.29289L12 10.585L17.2929 5.29289C17.6834 4.90237 18.3166 4.90237 18.7071 5.29289C19.0976 5.68342 19.0976 6.31658 18.7071 6.70711L13.415 12L18.7071 17.2929C19.0676 17.6534 19.0953 18.2206 18.7903 18.6129L18.7071 18.7071C18.3466 19.0676 17.7794 19.0953 17.3871 18.7903L17.2929 18.7071L12 13.415L6.70711 18.7071C6.31658 19.0976 5.68342 19.0976 5.29289 18.7071C4.90237 18.3166 4.90237 17.6834 5.29289 17.2929L10.585 12L5.29289 6.70711C4.93241 6.34662 4.90468 5.77939 5.2097 5.3871L5.29289 5.29289L5.2097 5.3871Z" fill="#202E44"/>
+                                </svg></span></a>
+                            <p class="modal-sub-title-label" style="text-align: center;">Tenemos problemas para encontrar tu dirección:</p>
+                            <p class="modal-description-label" style="text-align: center;"><span id="modalDesc"></span></p>
+                            <p class="modal-result-label" style="text-align: center;"><span id="modalResult"></span></p>
+                            <div id="nfc-button-section">
+                                <p style="text-align: center; width: 100%;"><button id="show-current-location" class="btn_geotype" onclick="closeModal();moveMapModeStart();"><i class="fas fa-map-marker-alt"></i> Ajustar el marcador de Mapa</button></p>
+                                <p style="text-align: center; width: 100%;"><button id="btnManual" class="btn_geotype" style="background-color: white; color: #EE2A2C;" onclick="closeModal();">Probar con otra dirección</button></p>
+                            </div>
+                            <!--<p class="modal-result-label" style="text-align: center;"><span id="modalResult"></span></p>
+                            <p style="text-align: center;"><button id="btnContinuar" class="btn_excepcion" onclick="closeModal();moveMapModeStart();">Continuar</button></p>-->
+                        </div>
+                        <div id="reverse-found-case">
+                            <a href="javascript:closeModal();" style="cursor:pointer;"><span id='close'><svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path fill-rule="evenodd" clip-rule="evenodd" d="M5.2097 5.3871L5.29289 5.29289C5.65338 4.93241 6.22061 4.90468 6.6129 5.2097L6.70711 5.29289L12 10.585L17.2929 5.29289C17.6834 4.90237 18.3166 4.90237 18.7071 5.29289C19.0976 5.68342 19.0976 6.31658 18.7071 6.70711L13.415 12L18.7071 17.2929C19.0676 17.6534 19.0953 18.2206 18.7903 18.6129L18.7071 18.7071C18.3466 19.0676 17.7794 19.0953 17.3871 18.7903L17.2929 18.7071L12 13.415L6.70711 18.7071C6.31658 19.0976 5.68342 19.0976 5.29289 18.7071C4.90237 18.3166 4.90237 17.6834 5.29289 17.2929L10.585 12L5.29289 6.70711C4.93241 6.34662 4.90468 5.77939 5.2097 5.3871L5.29289 5.29289L5.2097 5.3871Z" fill="#202E44"/>
+                                </svg></span></a>
+                            <p class="modal-sub-title-label" style="text-align: center;">Hemos determinado tu dirección, es correcto?:</p>
+                            <p class="modal-description-label-rev" style="text-align: center;"><span id="modalDescRev"></span></p>
+                            <p class="modal-result-label-rev" style="text-align: center;"><span id="modalResultRev"></span></p>
+                            <div id="nfc-button-section">
+                                <p style="text-align: center; width: 100%;"><button id="btnManual" class="btn_geotype" onclick="closeModal();">Sí, es correcto</button></p>
+                                <p style="text-align: center; width: 100%;"><button id="show-current-location" class="btn_geotype" style="background-color: white; color: #EE2A2C;" onclick="closeModal();moveMapModeStart();"><i class="fas fa-map-marker-alt"></i> Ajustar dirección en el Mapa</button></p>
+                            </div>
+                            <!--<p class="modal-result-label" style="text-align: center;"><span id="modalResult"></span></p>
+                            <p style="text-align: center;"><button id="btnContinuar" class="btn_excepcion" onclick="closeModal();moveMapModeStart();">Continuar</button></p>-->
+                        </div>
+                        <div id="getting-location">
+                            <a href="javascript:closeModal();$('#saved-error').removeClass('show');" style="cursor:pointer;"><span id='close'><svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path fill-rule="evenodd" clip-rule="evenodd" d="M5.2097 5.3871L5.29289 5.29289C5.65338 4.93241 6.22061 4.90468 6.6129 5.2097L6.70711 5.29289L12 10.585L17.2929 5.29289C17.6834 4.90237 18.3166 4.90237 18.7071 5.29289C19.0976 5.68342 19.0976 6.31658 18.7071 6.70711L13.415 12L18.7071 17.2929C19.0676 17.6534 19.0953 18.2206 18.7903 18.6129L18.7071 18.7071C18.3466 19.0676 17.7794 19.0953 17.3871 18.7903L17.2929 18.7071L12 13.415L6.70711 18.7071C6.31658 19.0976 5.68342 19.0976 5.29289 18.7071C4.90237 18.3166 4.90237 17.6834 5.29289 17.2929L10.585 12L5.29289 6.70711C4.93241 6.34662 4.90468 5.77939 5.2097 5.3871L5.29289 5.29289L5.2097 5.3871Z" fill="#202E44"/>
+                                </svg></span></a>
+                                <div id="location-success">
+                                    <p class="modal-locating-title-label" style="text-align: center;">Estamos determinando tu ubicación:</p>
+                                    <p class="modal-result-label" style="text-align: center;"><span id="modalResult" class="fas fa-spinner fa-spin locating-icon"></span></p>
+                                </div>
+                                <div id="location-error">
+                                    <p class="modal-saved-check" style="text-align: center;"><span id="iconError" class="far fa-times-circle"></span></p>
+                                    <p class="modal-saved-label" style="text-align: center;">No pudimos determinar tu ubicación.</p>
+                                    <p style="text-align: center; width: 100%; margin-top: 24px;"><button id="btnManual" class="btn_geotype" style="background-color: white; color: #EE2A2C;" onclick="closeModal();">Ingresar mi dirección manualmente</button></p>
+                                </div>
+                        </div>
+                        <div id="saved-address">
+                            <a href="javascript:finishSearchFlow();" style="cursor:pointer;"><span id='close'><svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path fill-rule="evenodd" clip-rule="evenodd" d="M5.2097 5.3871L5.29289 5.29289C5.65338 4.93241 6.22061 4.90468 6.6129 5.2097L6.70711 5.29289L12 10.585L17.2929 5.29289C17.6834 4.90237 18.3166 4.90237 18.7071 5.29289C19.0976 5.68342 19.0976 6.31658 18.7071 6.70711L13.415 12L18.7071 17.2929C19.0676 17.6534 19.0953 18.2206 18.7903 18.6129L18.7071 18.7071C18.3466 19.0676 17.7794 19.0953 17.3871 18.7903L17.2929 18.7071L12 13.415L6.70711 18.7071C6.31658 19.0976 5.68342 19.0976 5.29289 18.7071C4.90237 18.3166 4.90237 17.6834 5.29289 17.2929L10.585 12L5.29289 6.70711C4.93241 6.34662 4.90468 5.77939 5.2097 5.3871L5.29289 5.29289L5.2097 5.3871Z" fill="#202E44"/>
+                                </svg></span></a>
+                                <div id="saved-success">
+                                    <p class="modal-saved-check" style="text-align: center;"><span id="iconSuccess" class="far fa-check-circle"></span></p>
+                                    <p class="modal-saved-label" style="text-align: center;">Dirección Guardada exitósamente.</p>
+                                    <p style="text-align: center; width: 100%;"><button id="btnManual" class="btn_geotype" onclick="finishSearchFlow();">Cerrar</button></p>
+                                </div>
+                                <div id="saved-error">
+                                    <p class="modal-saved-check" style="text-align: center;"><span id="iconError" class="far fa-times-circle"></span></p>
+                                    <p class="modal-saved-label" style="text-align: center;">No se pudo guardar la dirección.</p>
+                                    <p style="text-align: center; width: 100%;"><button id="btnManual" class="btn_geotype" onclick="closeModal();$('#saved-error').removeClass('show');">Cerrar</button></p>
+                                </div>
+                                <div id="saving">
+                                    <p class="modal-locating-title-label" style="text-align: center;">Guardando dirección...</p>
+                                    <p class="modal-result-label" style="text-align: center;"><span id="modalResult" class="fas fa-spinner fa-spin locating-icon"></span></p>
+                                </div>
+                        </div>
+                        <div id="transaction">
+                            <a href="javascript:location.reload();" style="cursor:pointer;"><span id='close'><svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path fill-rule="evenodd" clip-rule="evenodd" d="M5.2097 5.3871L5.29289 5.29289C5.65338 4.93241 6.22061 4.90468 6.6129 5.2097L6.70711 5.29289L12 10.585L17.2929 5.29289C17.6834 4.90237 18.3166 4.90237 18.7071 5.29289C19.0976 5.68342 19.0976 6.31658 18.7071 6.70711L13.415 12L18.7071 17.2929C19.0676 17.6534 19.0953 18.2206 18.7903 18.6129L18.7071 18.7071C18.3466 19.0676 17.7794 19.0953 17.3871 18.7903L17.2929 18.7071L12 13.415L6.70711 18.7071C6.31658 19.0976 5.68342 19.0976 5.29289 18.7071C4.90237 18.3166 4.90237 17.6834 5.29289 17.2929L10.585 12L5.29289 6.70711C4.93241 6.34662 4.90468 5.77939 5.2097 5.3871L5.29289 5.29289L5.2097 5.3871Z" fill="#202E44"/>
+                                </svg></span></a>
+                                <div id="transaction-invalid">
+                                    <p class="modal-transaction-check" style="text-align: center;"><span id="iconError" class="far fa-times-circle"></span></p>
+                                    <p class="modal-sub-title-label" style="text-align: center;">No se pudo inicializar el buscador:</p><br>
+                                    <p class="modal-transaction-label" style="text-align: center;">Transacción inválida.</p>
+                                </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+</body>
+
+<!-- Inicia importación de Librerías JS y CSS Bottom -->
+  <!--// Controlador de Popup Personalizado JS //-->
+  <script src="https://unpkg.com/@popperjs/core@2.11.8/dist/umd/popper.min.js"></script>
+  <!--// Controlador Geopoint JS //-->
+  <script src="assets/js/geopoint.js"></script>
+<!-- Termina importación de Librerías JS y CSS Bottom -->
+  
+  <script>
+
+
+      //var geopoint_autocomplete_api_uri = 'https://gpservices.analytics.pe/ClaroGPEWAPIRestAutoComplete/api';
+                //var geopoint_reverse_api_uri = 'https://gpservices.analytics.pe/ClaroGPEWAPIRestGeoCodeAddress/api';
+                //var geopoint_geocode_api_uri = 'https://gpservices.analytics.pe/ClaroGPEWAPIRestGeoCodeAddress/api';
+                //var geopoint_save_api_uri = 'https://gpservices.analytics.pe/ClaroGPEWAPIRestAutoComplete/api/gpenginewidget';
+                //var geopoint_transaction_uri = 'https://gpservices.analytics.pe/ClaroGPEWAPIRestGeoCodeAddress/api/Widget/ValidarTransaccion';
+    //PROD
+    /*var geopoint_autocomplete_api_uri = 'https://servicios.analytics.pe/ClaroGPEWAPIRestAutoComplete/api';    
+    var geopoint_reverse_api_uri = 'https://servicios.analytics.pe/ClaroWidgetAPIRestGeoCodeAddress/api';    
+    var geopoint_geocode_api_uri = 'https://servicios.analytics.pe/ClaroWidgetAPIRestGeoCodeAddress/api';
+    var geopoint_save_api_uri = 'https://servicios.analytics.pe/ClaroGPEWAPIRestAutoComplete/api/gpenginewidget';    
+    var geopoint_transaction_uri = 'https://servicios.analytics.pe/ClaroWidgetAPIRestGeoCodeAddress/api/Widget/ValidarTransaccion';*/
+
+    //QA
+    var geopoint_autocomplete_api_uri = 'https://qa.servicios.analytics.pe/ClaroGPEWAPIRestAutoComplete/api';
+    var geopoint_reverse_api_uri = 'https://qa.servicios.analytics.pe/ClaroWidgetAPIRestGeoCodeAddress/api';
+    var geopoint_geocode_api_uri = 'https://qa.servicios.analytics.pe/ClaroWidgetAPIRestGeoCodeAddress/api';
+    var geopoint_save_api_uri = 'https://qa.servicios.analytics.pe/ClaroGPEWAPIRestAutoComplete/api/gpenginewidget';
+    var geopoint_transaction_uri = 'https://qa.servicios.analytics.pe/ClaroWidgetAPIRestGeoCodeAddress/api/Widget/ValidarTransaccion';
+
+    var geopoint_roadtype_uri = 'https://servicios.analytics.pe/ClaroGPEWAPIRestAutoComplete/roadtypes';
+    var geopoint_sublocality_uri = 'https://servicios.analytics.pe/ClaroGPEWAPIRestAutoComplete/housingcomplexestypes';
+    
+    
+
+   
+
+    var geopoint_reverse_api_key = 'd6c9db75e6b4455f84ad2ceeef18d6c6';
+    var geopoint_engine_api_key = '19c7d9485b7a43d49b544de167934b22';
+
+    // Variable que define el país a limitar las búsquedas
+    var country = 'pe';
+
+    // Variable que define el número de resultados de distrito
+    var locality_max_num_results = 15;
+
+    //Variable que almacenará los parámetros de URL
+    let param_transaction = '';
+    let param_auth = '';
+
+    
+
+    // Función para setear los parametros enviados por la URL
+    function getParamsFromUrl(){
+        const queryString = window.location.search;
+        const urlParams = new URLSearchParams(queryString);
+        const transaction = urlParams.get('Idtransaccion');
+        const authorization = queryString.split("&Authorization=")[1];
+        param_transaction= transaction;
+        param_auth = authorization;
+
+    }
+
+    // Inicializa extracción de parámetros a variables definidas
+    getParamsFromUrl();
+    validateTransaction();
+    
+    geopoint.mapinit("map");
+
+    geopoint.reverse("draggable", param_auth);
+    geopoint.autocomplete("locality-search-container", "locality", param_auth);
+    geopoint.autocomplete("quick-search-container", "street_name", param_auth);
+
+    // Inicializa la UI dependiente si el cliente es Interno o Externo (Valores: external o internal)
+    loadWidgetUI("external");
+    
+    $("#initial-case").toggleClass("show");
+    
+    //geopoint.viasAutocomplete("ubigeo-autocomp-container");
+
+    var contextMenu = document.getElementById('context-menu');
+    var printCoordsBtn = document.getElementById('print-coords');
+    var clickedLatLng;
+    var currentLocationMarker;
+    var adjustPinMode = 0;
+    var additionalInfo = 0;
+
+    document.getElementById('show-current-location').addEventListener('click', function() {
+        openModal();
+        $("#initial-case").removeClass("show");
+        $("#not-found-case").removeClass("show");
+        $("#reverse-found-case").removeClass("show");
+        $("#getting-location").addClass("show");
+        $("#location-success").addClass("show");
+        navigator.geolocation.getCurrentPosition(function(position) {
+            var currentLocation = {"lat":position.coords.latitude, "lng":position.coords.longitude};
+            geopoint.getRightClickAddress(currentLocation);
+            $("#getting-location").removeClass("show");
+            $("#location-success").removeClass("show");
+            closeModal();
+        }, function(error) {
+            $("#location-success").removeClass("show");
+            $("#location-error").addClass("show");
+            //alert("Error obteniendo la ubicación: ", error);
+        });
+    });
+
+    function getCurrentLocation(){
+        $("#initial-case").removeClass("show");
+        $("#not-found-case").removeClass("show");
+        $("#reverse-found-case").removeClass("show");
+        $("#getting-location").addClass("show");
+        navigator.geolocation.getCurrentPosition(function(position) {
+            var currentLocation = {"lat":position.coords.latitude, "lng":position.coords.longitude};
+            geopoint.getRightClickAddress(currentLocation);
+            $("#getting-location").removeClass("show");
+            $("#reverse-found-case").addClass("show");
+        }, function(error) {
+            $("#location-success").removeClass("show");
+            $("#location-error").addClass("show");
+            //alert("Error obteniendo la ubicación: ", error);
+        });
+    }
+
+    map.on('contextmenu', function(e) {
+        e.originalEvent.preventDefault();
+        if ($("#movemap").css('display') != 'block') {
+            contextMenu.style.display = 'block';
+            contextMenu.style.left = e.originalEvent.clientX + 'px';
+            contextMenu.style.top = e.originalEvent.clientY + 'px';
+            clickedLatLng = e.latlng;
+        }
+    });
+
+    map.on('click', function() {
+        contextMenu.style.display = 'none';
+    });
+
+    printCoordsBtn.onclick = function() {
+        geopoint.getRightClickAddress(clickedLatLng);
+        contextMenu.style.display = 'none';
+    };
+
+    function loadWidgetUI(clientType) {
+        if (clientType == 'internal') openModal();
+    }
+
+    function enableEdition() {
+        document.getElementById('TipoVia').readOnly = false;
+        document.getElementById('NomVia').readOnly = false;
+        document.getElementById('NumVia').readOnly = false;
+        document.getElementById('TipoUrb').readOnly = false;
+        document.getElementById('NomUrb').readOnly = false;
+        document.getElementById('Manzana').readOnly = false;
+        document.getElementById('Lote').readOnly = false;
+        document.getElementById('TipoVivNom').readOnly = false;
+        $("#TipoVia").addClass("editable-input");
+        $("#NomVia").addClass("editable-input");
+        $("#NumVia").addClass("editable-input");
+        $("#Manzana").addClass("editable-input");
+        $("#Lote").addClass("editable-input");
+        $("#TipoUrb").addClass("editable-input");
+        $("#NomUrb").addClass("editable-input");
+        $("#TipoVivNom").addClass("editable-input");
+        globlalSearchType = 'EXCEPCIONADA';
+    }
+
+    function integrationPoint(searchType) {
+            var tzoffset = (new Date()).getTimezoneOffset() * 60000; //offset in milliseconds
+            var fechaHora = (new Date(Date.now() - tzoffset)).toISOString().slice(0, -1);
+            fechaHora.split('T')[0];
+            globlalSearchType = searchType;
+            const jsonData = {
+                "idTransaccion": param_transaction, 
+                "tipoBusqueda": globlalSearchType,
+                "departamento": selectedPlaceDetails[0].component.admin_level_1,
+                "provincia": selectedPlaceDetails[0].component.admin_level_2,
+                "distrito": selectedPlaceDetails[0].component.locality,
+                "ubigeo": selectedPlaceDetails[0].component.locality_code,
+                "tipoVia": selectedPlaceDetails[0].component.street_type,
+                "nombreVia": selectedPlaceDetails[0].component.street_name,
+                "numeroVia":selectedPlaceDetails[0].component.street_number,
+                "longitud": selectedPlaceDetails[0].latlng.lng,
+                "latitud": selectedPlaceDetails[0].latlng.lat,
+                "manzana": selectedPlaceDetails[0].component.block,
+                "lote": selectedPlaceDetails[0].component.lot_number,
+                "urbanizacion": selectedPlaceDetails[0].component.sublocality,
+                "fechaHora": fechaHora
+            };
+
+            document.getElementById('locality-address-box').value=selectedPlaceDetails[0].component.locality + ' - ' + selectedPlaceDetails[0].component.admin_level_2 + ' - ' + selectedPlaceDetails[0].component.admin_level_1;
+            document.getElementById('quicksearch-address-box').value=selectedPlaceDetails[0].formatted;
+            document.getElementById('locality-address-box-code').value=selectedPlaceDetails[0].component.locality_code;
+            //document.getElementById('idgeoResult').textContent=JSON.stringify(jsonData);
+            document.getElementById('TipoVia').value=selectedPlaceDetails[0].component.street_type;
+            document.getElementById('NomVia').value=selectedPlaceDetails[0].component.street_name;
+            document.getElementById('NumVia').value=selectedPlaceDetails[0].component.street_number;
+            document.getElementById('TipoUrb').value=selectedPlaceDetails[0].component.sublocality_type;
+            document.getElementById('NomUrb').value=selectedPlaceDetails[0].component.sublocality_name;
+            document.getElementById('Manzana').value=selectedPlaceDetails[0].component.block;
+            document.getElementById('Lote').value=selectedPlaceDetails[0].component.lot_number;
+            document.getElementById('TipoVivienda').value=selectedPlaceDetails[0].component.home_type;
+            document.getElementById('TipoVivNom').value=selectedPlaceDetails[0].component.home_name;
+            document.getElementById('TipoInterior').value=selectedPlaceDetails[0].component.TipoInterior;
+            document.getElementById('TipoIntNum').value=selectedPlaceDetails[0].component.NumeroInterior;
+            document.getElementById('Referencia').value=selectedPlaceDetails[0].component.reference ? selectedPlaceDetails[0].component.reference : '';
+            if (searchType != 'EXCEPCIONADA') {
+                document.getElementById('TipoVia').readOnly = true;
+                document.getElementById('NomVia').readOnly = true;
+                document.getElementById('NumVia').readOnly = true;
+                document.getElementById('TipoUrb').readOnly = true;
+                document.getElementById('NomUrb').readOnly = true;
+                document.getElementById('Manzana').readOnly = true;
+                document.getElementById('Lote').readOnly = true;
+                document.getElementById('TipoVivienda').readOnly = true;
+                //document.getElementById('TipoVivNom').readOnly = true;
+                document.getElementById('btnContinuar').classList.remove("btn_disabled");
+                if (document.getElementById('NomVia').value.length > 0 || (document.getElementById('Manzana').value.length > 0 && document.getElementById('Lote').value.length > 0)) {
+                    document.getElementById('btnConfirmar').classList.remove("btn_disabled");
+                } else {
+                    document.getElementById('btnConfirmar').classList.add("btn_disabled");
+                    enableEdition();
+                }
+            } else {
+                document.getElementById('TipoVia').readOnly = false;
+                document.getElementById('NomVia').readOnly = false;
+                document.getElementById('NumVia').readOnly = false;
+                document.getElementById('TipoUrb').readOnly = false;
+                document.getElementById('NomUrb').readOnly = false;
+                document.getElementById('Manzana').readOnly = false;
+                document.getElementById('Lote').readOnly = false;
+                document.getElementById('TipoVivienda').readOnly = false;
+                document.getElementById('TipoVivNom').readOnly = false;
+                if (searchTypeOriginator == 'DIRECTA') {
+                    document.getElementById('btnContinuar').classList.remove("btn_disabled");
+                    document.getElementById('btnConfirmar').classList.add("btn_disabled");
+                }
+                else {
+                    if (document.getElementById('NomUrb').value.length > 0 && (document.getElementById('Manzana').value.length > 0 && document.getElementById('Lote').value.length > 0)) {
+                        document.getElementById('btnConfirmar').classList.remove("btn_disabled");
+                    /*} else if (document.getElementById('NomUrb').value.length > 0 && (document.getElementById('Manzana').value.length > 0 && document.getElementById('Lote').value.length > 0)) {
+                        document.getElementById('btnConfirmar').classList.remove("btn_disabled");*/
+                    } else if (document.getElementById('TipoVivienda').value == 'BLK' && (document.getElementById('Lote').value.length > 0)) {
+                        document.getElementById('btnConfirmar').classList.remove("btn_disabled");
+                    } else {
+                        document.getElementById('btnContinuar').classList.add("btn_disabled");
+                        document.getElementById('btnContinuar').classList.add("btn_disabled");
+                        document.getElementById('btnConfirmar').classList.add("btn_disabled");
+                        document.getElementById('btnConfirmar').classList.add("btn_disabled");
+                    }
+                }
+            }
+            document.getElementById('AddressString').value=selectedPlaceDetails[0].component.street+'|'+selectedPlaceDetails[0].component.street_number+'|'+selectedPlaceDetails[0].component.block+'|'+selectedPlaceDetails[0].component.lot_number;
+            document.getElementById('LatBox').value=selectedPlaceDetails[0].latlng.lat;
+            document.getElementById('LonBox').value=selectedPlaceDetails[0].latlng.lng;
+            document.getElementById('FullAddress').value=selectedPlaceDetails[0].formatted;
+            document.getElementById('btnBuscarIcon').classList.remove("fa-spinner");
+            document.getElementById('btnBuscarIcon').classList.remove("fa-spin");
+            document.getElementById('btnBuscarIcon').classList.add("fa-search");
+            $("#modalResultRev").text(document.getElementById('quicksearch-address-box').value);
+            $("#modalDescRev").text(document.getElementById('locality-address-box').value);
+            selectedAddressText = document.getElementById('quicksearch-address-box').value;
+    }
+
+</script>
+<script type="text/javascript">
+    if (window.NodeList && !NodeList.prototype.forEach) {
+        NodeList.prototype.forEach = function (callback, thisArg) {
+            thisArg = thisArg || window;
+            for (var i = 0; i < this.length; i++) {
+                callback.call(thisArg, this[i], i, this);
+            }
+        };
+    }
+
+    document.querySelectorAll('.toggle-button').forEach(function(button) {
+      button.addEventListener('click', function() {
+        const expanded = button.getAttribute('aria-expanded') === 'true';
+        const content = button.closest('.mainsection').querySelector('.section-content');
+        button.setAttribute('aria-expanded', !expanded);
+        content.style.display = expanded ? 'none' : 'block';
+      });
+    });
+    
+    $('#locality-search-reset').on('click', function () {
+        $("#suggestions-container").empty();
+        $("#suggestions-container").hide();
+        selectedStreetIndex = -1;
+    });
+
+    $('#quicksearch-address-reset').on('click', function () {
+        $("#direct-suggestions-container").empty();
+        $("#direct-suggestions-container").hide();
+        selectedStreetIndex = -1;
+    });
+
+    function outOfFocusLocality() {
+        $("#suggestions-container").hide();
+    }
+
+    function outOfFocusDirect() {
+        $("#direct-suggestions-container").hide();
+    }
+
+    function gotFocusLocality() {
+        $("#suggestions-container").show();
+    }
+
+    function gotFocusDirect() {
+        $("#direct-suggestions-container").show();
+    }
+
+    (function () {
+        function fetchAndPopulateSelectIE(options) {
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', options.url, true);
+        xhr.setRequestHeader('Authorization', 'Bearer ' + options.token);
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState === 4 && xhr.status === 200) {
+            try {
+                var result = JSON.parse(xhr.responseText);
+                if (result.success && result.data && result.data.length) {
+                var select = document.getElementById(options.selectId);
+                if (!select) {
+                    console.warn('Elemento no encontrado:', options.selectId);
+                    return;
+                }
+                // Limpiar y añadir opción por defecto
+                select.innerHTML = '<option value="">' + options.defaultLabel + '</option>';
+                // Agregar opciones ordenadas
+                result.data
+                    .filter(function (item) {
+                    return item.value && item.text;
+                    })
+                    .sort(function (a, b) {
+                    return a.order.localeCompare(b.order);
+                    })
+                    .forEach(function (item) {
+                    var option = document.createElement('option');
+                    option.value = item.value;
+                    option.text = item.value;
+                    option.title = item.text;
+                    select.appendChild(option);
+                    });
+                }
+            } catch (e) {
+                console.error('Error al parsear JSON:', e);
+            }
+            }
+        };
+        xhr.onerror = function () {
+            console.error('Error de red al obtener datos para', options.selectId);
+        };
+        xhr.send(JSON.stringify(options.body));
+        }
+        // Esperar hasta que todo el DOM esté disponible
+        function onReady(callback) {
+        if (document.readyState === 'complete' || document.readyState === 'interactive') {
+            setTimeout(callback, 0);
+        } else {
+            document.addEventListener('DOMContentLoaded', callback);
+        }
+        }
+        onReady(function () {
+        fetchAndPopulateSelectIE({
+        url: geopoint_roadtype_uri,
+        token: param_auth,
+        body: { datoAMostrar: 2, indicadorCliente: 3 },
+            selectId: 'TipoVia',
+            defaultLabel: 'TIPO VÍA'
+        });
+        fetchAndPopulateSelectIE({
+        url: geopoint_sublocality_uri,
+        token: param_auth,
+        body: { datoAMostrar: 2, indicadorCliente: 3 },
+            selectId: 'TipoUrb',
+            defaultLabel: 'TIPO URB'
+        });
+        });
+    })();
+
+    window.addEventListener("message", function(event) {
+        if (event.data === "getGeoResult") {
+            var geoResult = document.getElementById("idgeoResult").textContent;
+            event.source.postMessage({ action: "sendGeoResult", content: geoResult }, event.origin);
+        }
+    }, false);
+
+    $(window).resize(function() {
+        checkWindowWidth();
+    });
+
+    function checkWindowWidth(){
+        if ($(window).width() < 701 && adjustPinMode != 1) {
+            if (geopoint.map.hasLayer(geopoint.marker)) {
+                geopoint.map.removeLayer(geopoint.marker);
+            }
+        }
+        else if ($(window).width() > 701 && adjustPinMode != 1) {
+            if (geopoint.map.hasLayer(geopoint.marker)) {
+                geopoint.map.removeLayer(geopoint.marker);
+            }
+            geopoint.reverse("draggable", param_auth);
+        }
+    }
+
+    checkWindowWidth();
+
+</script>
+</html>
